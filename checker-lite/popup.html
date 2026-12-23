@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gmail Checker Lite</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body class="popup">
+<nav class="rail" id="accts" aria-label="Accounts"></nav>
+<section class="main">
+  <header class="bar">
+    <h1 class="title cut" id="title"></h1>
+    <button class="btn" id="open" type="button">Open Gmail</button>
+    <button class="ibtn" id="refresh" type="button" title="Refresh" aria-label="Refresh"></button>
+  </header>
+  <div id="cats" role="tablist" aria-label="Inbox categories"></div>
+  <div id="msg" role="alert"></div>
+  <div id="mails" class="scroller"></div>
+</section>
+<script src="build.js"></script>
+<script src="ui.js"></script>
+<script src="reader.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

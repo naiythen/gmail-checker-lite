@@ -1,0 +1,115 @@
+/* Gmail Checker Lite: popup and message reader.
+   A mail list, set like one: neutral greys, weight and columns do the sorting. The red of the envelope icon is the only accent. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #fff;
+  --side: #f3f3f3;
+  --hover: #f0f0f0;
+  --select: #dedede;
+  --line: #dcdcdc;
+  --fg: #1b1b1b;
+  --muted: #616161;
+  --red: #c5281c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1f1f1f;
+    --side: #181818;
+    --hover: #2a2a2a;
+    --select: #383838;
+    --line: #353535;
+    --fg: #ececec;
+    --muted: #a6a6a6;
+    --red: #ff7b6e;
+  }
+}
+
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--select) transparent; }
+::selection { background: var(--red); color: var(--bg); }
+html, body { height: 100%; }
+body { margin: 0; font: 13px/18px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--fg); background: var(--bg); font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* controls */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 3px; }
+.btn:hover, .ibtn:hover { background: var(--select); }
+.ibtn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 3px; color: var(--muted); }
+.ibtn:hover { color: var(--fg); }
+.ibtn.danger:hover { color: var(--red); }
+.spin svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* layout */
+body.popup { display: flex; width: 800px; height: 580px; overflow: hidden; }
+.rail { flex: none; width: 208px; padding: 8px 0; overflow-y: auto; background: var(--side); border-right: 1px solid var(--line); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* accounts */
+.acct { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 12px 0 16px; text-align: left; }
+.acct:hover { background: var(--hover); }
+.acct.sel { background: var(--select); font-weight: 600; }
+.acct .name { flex: 1; min-width: 0; }
+.acct .name small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.acct .count { flex: none; font-size: 12px; color: var(--muted); }
+.acct .count:empty { display: none; }
+.acct.sel .count { color: var(--fg); }
+.acct .err { flex: none; display: grid; color: var(--red); }
+.acct.all { margin-bottom: 8px; }
+
+/* header and category tabs */
+.bar { flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 10px 0 16px; }
+.title { flex: 1; min-width: 0; margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; }
+.title small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
+#cats { flex: none; display: flex; gap: 20px; padding: 0 16px; }
+#cats:empty { display: none; }
+.cat { height: 32px; border-bottom: 2px solid transparent; color: var(--muted); white-space: nowrap; }
+.cat:hover { color: var(--fg); }
+.cat.sel { color: var(--fg); font-weight: 600; border-color: var(--red); }
+.cat span { margin-left: 5px; font-size: 12px; font-weight: 400; color: var(--muted); }
+#msg { flex: none; padding: 6px 16px 8px; color: var(--red); }
+#msg:empty { display: none; }
+.scroller { flex: 1; overflow-y: auto; border-top: 1px solid var(--line); }
+
+/* mail rows */
+.mail { position: relative; overflow: hidden; border-bottom: 1px solid var(--line); transition: height .16s ease-out, opacity .12s; }
+.mail .body { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; width: 100%; padding: 7px 16px 8px; text-align: left; }
+.mail:hover, .mail:focus-within { background: var(--hover); }
+.mail .from { font-weight: 600; }
+.mail .from small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.mail .time { font-size: 12px; color: var(--muted); }
+.mail .text { grid-column: 1 / -1; color: var(--muted); }
+.mail .text b { margin-right: 6px; font-weight: 400; color: var(--fg); }
+.mail .acts { position: absolute; top: 3px; right: 10px; display: flex; padding-left: 8px; background: var(--hover); opacity: 0; pointer-events: none; }
+.mail .acts .ibtn { height: 22px; }
+.mail:hover .acts, .mail:focus-within .acts { opacity: 1; pointer-events: auto; }
+.mail.removing { height: 0 !important; opacity: 0; border-width: 0; }
+
+/* notices, empty, loading */
+.notice { display: flex; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+.notice svg { flex: none; margin-top: 1px; color: var(--red); }
+.empty { max-width: 380px; padding: 24px 16px; color: var(--muted); }
+.empty b { display: block; margin-bottom: 2px; font-weight: 600; color: var(--fg); }
+.loading { padding: 16px; color: var(--muted); }
+
+/* reader */
+.reader-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 10px 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.spacer { flex: 1; }
+.reader-subject { margin: 0; padding: 16px 16px 2px; font-size: 18px; line-height: 24px; font-weight: 600; text-wrap: balance; }
+.reader-meta { padding: 0 16px 12px; font-size: 12px; color: var(--muted); }
+.msg { border-top: 1px solid var(--line); padding: 10px 16px 16px; }
+.msg-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.msg-head b { flex: none; max-width: 50%; font-weight: 600; }
+.msg-head span { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); }
+.msg-head time { flex: none; font-size: 12px; color: var(--muted); }
+.msg-wrap { width: 100%; overflow: hidden; background: #fff; }
+.msg-frame { display: block; border: 0; background: #fff; height: 120px; }
+.msg-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; line-height: 20px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

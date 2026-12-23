@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Gmail Checker Lite",
+  "version": "1.4.1",
+  "description": "Fast unread count, popup and notifications for many Google accounts.",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Gmail Checker Lite",
+    "default_icon": {
+      "16": "icons/icon_16.png",
+      "32": "icons/icon_32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon_16.png",
+    "32": "icons/icon_32.png",
+    "48": "icons/icon_48.png",
+    "128": "icons/icon_128.png"
+  },
+  "permissions": [
+    "alarms",
+    "notifications",
+    "idle",
+    "storage",
+    "cookies",
+    "offscreen",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://mail.google.com/"
+  ]
+}
