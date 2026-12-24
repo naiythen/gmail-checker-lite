@@ -1,0 +1,131 @@
+// node test/codes.test.js [path to codes.js]   Each case: [expected code or null, subject, body text or HTML]
+const path = require("path");
+const { extractCode, htmlToText } = require(path.resolve(process.argv[2] || path.join(__dirname, "../checker-lite/codes.js")));
+const cells = s => "<table><tr>" + [...s].map(c => `<td>${c}</td>`).join("") + "</tr></table>";
+const far = "Enter it in the window where you started signing in. It works once and only for a short time, so go back to that page now. If the window is closed, start again and we will send you a new one.";
+
+const CASES = [
+  // ---- codes that must be found ----
+  ["482913", "Your verification code", "Your verification code is 482913."],
+  ["482913", "482913 is your Instagram code", "Hi, someone tried to log in."],
+  ["482913", "Google Verification Code", "G-482913 is your Google verification code."],
+  ["48291", "48291 is your Facebook confirmation code", "Enter FB-48291"],
+  ["482913", "Sign in to Acme", "Use 482913 to sign in to your account."],
+  ["482913", "Verify your email", "<p>Hi Sam,</p><p>Welcome to Acme!</p><h1>482913</h1><p>Thanks</p>"],
+  ["482913", "Your code", "Your code: 482 913"],
+  ["482913", "Your code", "Your code: 482-913"],
+  ["482913", "Verify it's you", "<p>Here is your code:</p>" + cells("482913")],
+  ["482913", "Verify it's you", "<p>Here is your code:</p>" + [..."482913"].map(c => `<div>${c}</div>`).join("")],
+  ["482913", "Verify it's you", "<p>Here is your code:</p>" + [..."482913"].map(c => `<span>${c}</span>`).join("")],
+  ["482913", "Log in to Acme", `<p>We made a login code for you.</p><p>${far}</p><p>482913</p>`],
+  ["482913", "Welcome!", `<p>Thanks for signing up. Please confirm your email address.</p><p>${far}</p><td>482913</td>`],
+  ["R4K7P", "Your Steam account: Access from new computer", "<p>Here is the Steam Guard code you need to login to account sam:</p><h2>R4K7P</h2>"],
+  ["KQXVB", "Your Steam account: Access from new computer", "<p>Login Code</p><h2>KQXVB</h2>"],
+  ["a8f3k2", "Confirm your sign-in", "Your one-time code is: a8f3k2"],
+  ["XK4-9PL", "Slack confirmation code: XK4-9PL", "Your confirmation code is below. Enter it in your open browser window."],
+  ["7F3K-Q9TZ", "Device activation", "To sign in on your TV enter the code 7F3K-Q9TZ"],
+  ["4829", "PIN", "Your PIN is 4829. Do not share it with anyone."],
+  ["48291376", "GitHub sudo", "Verification code: 48291376"],
+  ["482913", "Microsoft account security code", "Please use the following security code for the Microsoft account sa**@example.com. Security code: 482913. If you didn't request this code, ignore this email."],
+  ["482913", "OTP for transaction", "482913 is your OTP for a transaction of $1,250.00 on card ending 4455. Valid for 10 minutes. Call 1800123456 if this wasn't you."],
+  ["482913", "One-time password", "Your temporary password 482913 expires in 5 minutes. Order 88123456 will ship after."],
+  ["2024", "Login code", "Your login code is 2024"],
+  ["482913", "Verify", "Your code is\u200b 48\u200b2913"],
+  ["482913", "Verify your account", "Your code is <b>482913</b><br>&copy; 2026 Acme Inc, 1355 Market St, San Francisco, CA 94103"],
+  ["482913", "Amazon: Sign-in attempt", "Someone is attempting to sign in. When: Dec 24, 2026 10:21 AM. If this was you, your verification code is: 482913. Order #112-3344556"],
+  // other languages
+  ["482913", "Tu código de verificación", "Tu código de verificación es 482913"],
+  ["482913", "Votre code de connexion", "Voici votre code : 482913. Il expire dans 10 minutes."],
+  ["482913", "Ihr Bestätigungscode", "Ihr Bestätigungscode lautet 482913"],
+  ["482913", "Il tuo codice", "Il tuo codice di verifica è 482913"],
+  ["482913", "Seu código", "482913 é o seu código de acesso"],
+  ["482913", "Je verificatiecode", "Je verificatiecode is 482913"],
+  ["482913", "Kod weryfikacyjny", "Twój kod weryfikacyjny to 482913"],
+  ["482913", "Doğrulama kodunuz", "Doğrulama kodunuz: 482913"],
+  ["482913", "Код подтверждения", "Ваш код подтверждения: 482913"],
+  ["482913", "验证码", "您的验证码是482913，请在5分钟内输入。"],
+  ["482913", "認証コード", "認証コード：４８２９１３"],
+  ["482913", "인증번호 안내", "인증번호는 482913 입니다."],
+  ["482913", "رمز التحقق", "رمز التحقق الخاص بك هو ٤٨٢٩١٣"],
+  ["482913", "Mã xác minh", "Mã xác minh của bạn là 482913"],
+  ["482913", "Din engångskod", "Din engångskod är 482913"],
+
+  // ---- mail with numbers that are not verification codes ----
+  [null, "Your order has shipped", "Order number 48291376 has shipped. Tracking: 94001118992231"],
+  [null, "Confirm your order", "Your order 482913 is confirmed. Total $1,299.00"],
+  [null, "20% off everything", "Use code SAVE20 at checkout. Ends 2026."],
+  [null, "A gift for you", "Your promo code: WINTER25. Free shipping over $50."],
+  [null, "Your discount code", "Your code is 482913. Take 20% off at checkout."],
+  [null, "Invoice 482913", "Please find invoice 482913 attached. Due 01/15/2027. Security deposit included."],
+  [null, "New sign-in to your account", "We noticed a new sign-in on Dec 24, 2026 at 10:21. If this wasn't you, call 800 555 1234. 1600 Amphitheatre Pkwy, Mountain View, CA 94043"],
+  [null, "Your flight is booked", "Confirmation code: XJ4K2P. Flight 1482 departs 10:45."],
+  [null, "Team sync", "Join Zoom Meeting. Meeting ID: 812 3456 7890 Passcode: 482913"],
+  [null, "Security alert", "Your password was changed. Copyright 2026 Acme. All rights reserved."],
+  [null, "Code review tomorrow", "Can you look at the code for 2026 planning? There are 1500 lines."],
+  [null, "Verify your email", "Click the button below to verify your email address.\nVERIFY EMAIL\nAcme Inc, 2261 Market Street, San Francisco, CA 94114"],
+  [null, "Your statement is ready", "Account ending in 4455. Log in to view. Balance 4829.13"],
+  [null, "Support ticket", "Your ticket 482913 was updated. Sign in to reply."],
+  [null, "New address", "Update your zip code 94103 to confirm delivery"],
+  [null, "Refer a friend", "Share your referral code AB12CD with friends"],
+  [null, "Release v2.4.1", "Fixes error code 40013 when login fails"],
+
+  // ---- second set, written after the rules to check them ----
+  ["739204","Finish setting up your account","<div>Hey there,</div><div>Copy and paste this temporary login code:</div><div><code>739204</code></div><div>If you didn't try to login, you can safely ignore this email.</div>"],
+  ["739204","739204 is your X verification code","Confirm your email address. Please enter this verification code to get started on X: 739204. Verification codes expire after two hours."],
+  ["739204","Your OpenAI code is 739204","Enter this temporary verification code to continue: 739204"],
+  ["739204","Your temporary ChatGPT login code","<p>Enter this temporary verification code to continue:</p><p>739204</p><p>Please ignore this email if this wasn't you</p>"],
+  ["739204","Your Discord verification code is 739204","It looks like you're trying to log in from a new location."],
+  ["739204","[GitHub] Please verify your device","Hey sam! A sign in attempt requires further verification because we did not recognize your device. Device: Chrome on Windows Verification code: 739204 If you did not attempt to sign in"],
+  ["8241","Your Uber code","Welcome back. Your code is 8241. Never share this code."],
+  ["739204","Netflix: Your sign-in code","<h1>Enter this code to sign in</h1><p>Hi Sam,</p><p>Enter the code below to sign in to your Netflix account.</p><p>739204</p><p>This code will expire in 15 minutes.</p>"],
+  ["8241","Your temporary access code","<p>Netflix</p><p>Enter this code to watch temporarily</p><td>8 2 4 1</td><p>expires after 15 minutes</p>"],
+  ["739204","Bank of Acme: Authorization code","Your authorization code is 739204. We will never call you to ask for this code. Questions? Call 800-432-1000."],
+  ["739204","Passwort zurücksetzen","Ihr Sicherheitscode: 739 204. Gültig 15 Minuten."],
+  ["739204","Zugriffscode","Ihr Zugriffscode lautet: 739204"],
+  ["739204","Reset your password","We received a request to reset your Facebook password. Enter the following password reset code: 739204"],
+  ["739204","Password reset","<p>Use the number below to reset your password</p><h2>739204</h2><p>Sent Dec 24, 2026</p>"],
+  ["739204","Verify your new Amazon account","To verify your email address, please use the following One Time Password (OTP):<br><p>739204</p><p>Do not share this OTP with anyone.</p>"],
+  ["739204","Your Apple ID code is: 739204","Don't share it."],
+  ["739204","Bekræft din e-mail","Din bekræftelseskode er 739204"],
+  ["739204","Vahvistuskoodi","Vahvistuskoodisi on 739204"],
+  ["739204","Ověřovací kód","Váš ověřovací kód je 739204"],
+  ["739204","Κωδικός επαλήθευσης","Ο κωδικός επαλήθευσης είναι 739204"],
+  ["739204","קוד אימות","קוד האימות שלך הוא 739204"],
+  ["739204","Kode verifikasi","Kode OTP Anda adalah 739204. Jangan berikan kepada siapa pun."],
+  ["739204","रजिस्ट्रेशन","आपका ओटीपी 739204 है"],
+  ["B7KQ2M","Your login code","<p>Your login code for Epic</p><h1>B7KQ2M</h1><p>expires in 10 minutes</p>"],
+  ["QWXTRP","Your login code for Linear","Your login code is: QWXTRP. This code will only be valid for the next 5 minutes."],
+  ["ABCD-EFGH","Sign in","Your sign-in code is ABCD-EFGH"],
+  ["739204","Shop: your code is 739204","Use code 739204 to check out faster with Shop Pay. This code expires in 10 minutes. Don't share it."],
+  ["739204","Booking.com – 739204 is your verification code","Your verification code is 739204. Use it to sign in and manage your booking."],
+  ["7392041","Kraken","Your 2FA code: 7392041"],
+  ["739204","Verification","Dear customer, account 55667788: your verification code is 739204"],
+  ["739204","Your one-time passcode","ONE-TIME PASSCODE\n739204\nTHIS PASSCODE EXPIRES IN 10 MINUTES"],
+  ["739204","Secure sign-in","Your code\n739204\nCOPY CODE\nAcme Inc. 548 Market St PMB 45434 San Francisco, CA 94104"],
+  [null,"Your receipt from Apple","Order ID: MK7J4X2Q Document No. 739204 Date Dec 24, 2026. Manage your subscriptions in account settings."],
+  [null,"Your weekly stats","Views\n739204\nFollowers\n1204\nLog in to see more"],
+  [null,"New login to X from Chrome","We noticed a login to your account @sam from a new device on Dec 24, 2026. Was this you? X Corp. 865 FM 1209, Building 2, Bastrop, TX 78602"],
+  [null,"Your Uber Eats order","Total $24.18. December 24, 2026. Use promo EATS50 next time. Confirm delivery."],
+  [null,"Reservation confirmed","Confirmation number: 73920418. Check-in date Dec 28. Hotel phone 212-555-0147"],
+  [null,"Hotel booking","Your booking confirmation code is HMXK2A4QZ8. PIN code 4821"],
+  [null,"Dependabot alert","CVE-2026-12345 security vulnerability in lodash 4.17.20. Sign in to review. PR 48213"],
+  [null,"Pull request #4821","fix login code path (#4821) merged into main. Commit a8f3k2b"],
+  [null,"Class code","Join my class. 2026 spring schedule. Room 1204, building code 4821"],
+  [null,"Save 30% this weekend","Sign in and enter code FALL2026 at checkout. Expires in 48 hours."],
+  [null,"Security deposit","Your apartment 1204 deposit of $1500 is confirmed. 1204 Main Street, Austin, TX 78701"],
+  [null,"Verify your email address","Please verify your email. LINK EXPIRES IN 24 HOURS. Acme, 100 Broadway, New York 10005"],
+  [null,"Happy New Year 2027","Your access to 2027 plans. Members get 5000 points."],
+  [null,"Coding challenge","The CODE CHALLENGE starts 2026. Login to HackerRank. 1500 participants"],
+  [null,"Package","Your delivery is arriving. Access point 4821. Tracking code 1Z999AA10123456784"],
+];
+
+module.exports = CASES;
+if (require.main === module) {
+  let bad = 0;
+  for (const [want, subject, body] of CASES) {
+    let got; try { got = extractCode(subject, htmlToText(body)); } catch (e) { got = "threw " + e.message; }
+    if (got !== want) { bad++; console.log(`FAIL want ${want}, got ${got}: ${subject} | ${body.slice(0, 70)}`); }
+  }
+  console.log(`${CASES.length - bad} of ${CASES.length} ok`);
+  process.exitCode = bad ? 1 : 0;
+}

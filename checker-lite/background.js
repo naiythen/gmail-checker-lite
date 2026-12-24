@@ -117,7 +117,10 @@ const withState = fn => (stateLock = stateLock.catch(() => {}).then(fn));
 
 // ---- notifications: ONE native Windows notification, with a "Copy code" button for verification emails ----
 const session = chrome.storage.session;
-const MAX_CODE_FETCHES = 5; // full-message fetches per check (only for emails that look like verification emails)
+const MAX_CODE_FETCHES = 12; // full-message fetches per check
+const SURE = 85;             // a code scoring this in the subject or snippet is taken without reading the whole message
+const CODE_FRESH_MS = 15 * 60 * 1000;
+const isRecent = e => Date.now() - e.issued < CODE_FRESH_MS;
 
 async function copyText(text) {
   if (!(await chrome.offscreen.hasDocument())) {
@@ -127,17 +130,28 @@ async function copyText(text) {
   return !!(r && r.ok);
 }
 
-// Find a code in the snippet first; if the email looks like a verification email but the snippet has none, read the full message.
+// Look in the subject and snippet first. Unless that is clear-cut, read the whole message: many mails say what they are only
+// further down, and a snippet can stop halfway through a code. Codes older than 15 minutes are never shown, so old mail is skipped.
 async function attachCodes(items) {
-  let fetches = 0;
+  const unsure = [];
   for (const it of items) {
-    const { e, acct } = it;
-    it.code = extractCode(e.title, e.summary);
-    if (!it.code && looksLikeCodeEmail(e.title, e.summary) && fetches < MAX_CODE_FETCHES) {
-      fetches++;
-      try { it.code = extractCode(e.title, htmlToText(await fetchThread(acct.id, e.id))); } catch (err) { console.warn("code lookup failed", err); }
-    }
+    if (!isRecent(it.e)) continue;
+    const hit = findCode(it.e.title, it.e.summary);
+    it.code = hit ? hit.code : null;
+    if (!hit || hit.score < SURE || hit.atEnd) unsure.push(it);
   }
+  const likely = it => (it.code || looksLikeCodeEmail(it.e.title, it.e.summary) ? 1 : 0);
+  unsure.sort((a, b) => likely(b) - likely(a) || b.e.issued - a.e.issued);
+  await pool(unsure.slice(0, MAX_CODE_FETCHES), POLL_CONCURRENCY, async it => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const html = await cachedThread(it.acct.id, it.e.id, it.e.issued);
+        const hit = findCode(it.e.title, htmlToText(newestMessage(html)));
+        if (hit) it.code = hit.code;
+        return;
+      } catch (err) { console.warn("code lookup failed", err); await sleep(1000); }
+    }
+  });
 }
 
 const inboxUrl = (acctId, mailId) => `${BASE}/u/${acctId}/#inbox${mailId ? "/" + mailId : ""}`;
@@ -145,24 +159,29 @@ const shortFrom = s => String(s || "").replace(/[<(].*$/, "").trim().slice(0, 18
 
 const NOTIF = "mail"; // one fixed id: new mail merges into the notification that's still open instead of stacking
 const AWAY_SECONDS = 300;
-const CODE_FRESH_MS = 15 * 60 * 1000;
 chrome.idle.setDetectionInterval(AWAY_SECONDS);
 
 const sameMail = (a, b) => a.acct.id === b.acct.id && a.e.id === b.e.id;
 
 // False once the mail was read, archived or deleted anywhere. Feeds list only the newest 20, so an older mail that isn't listed may still be unread.
-function stillUnread({ acct, e }, state) {
+function stillUnread({ acct, e, listed }, state) {
   if (gone.has(e.id)) return false;
+  if (listed) return !inbox[acct.id] || inbox[acct.id].has(e.id); // found outside Primary: go by the whole-inbox feed
   const st = state[acct.id];
   if (!st || st.error || st.email !== acct.email || st.mails.some(m => m.id === e.id)) return true;
   return st.unread > st.mails.length && e.issued <= Math.min(...st.mails.map(m => m.issued));
 }
 
+// Unread mail ids in the whole inbox as of the last check, for accounts whose notifications follow Primary only.
+const inbox = {};
+
 async function queueMail(groups) {
   const { pending = [] } = await session.get("pending");
-  const fresh = groups.flatMap(({ acct, entries }) => entries.map(e => ({ acct: { id: acct.id, email: acct.email }, e }))).filter(n => !pending.some(p => sameMail(p, n)));
+  let fresh = groups.flatMap(({ acct, entries, listed }) => entries.map(e => ({ acct: { id: acct.id, email: acct.email }, e, ...(listed && { listed }) }))).filter(n => !pending.some(p => sameMail(p, n)));
   await attachCodes(fresh);
+  fresh = fresh.filter(x => !x.listed || x.code); // Updates, Promotions and so on stay quiet unless there's a code in the mail
   await session.set({ pending: [...fresh, ...pending].slice(0, 200) });
+  return fresh;
 }
 
 // While the screen is locked or nobody is at the computer, mail is only queued. Windows would otherwise save up one pop-up per
@@ -170,7 +189,7 @@ async function queueMail(groups) {
 async function flushMail(state) {
   const { pending = [], notifMeta = {} } = await session.get(["pending", "notifMeta"]);
   if (!pending.length) return;
-  const freshCode = x => x.code && Date.now() - x.e.issued < CODE_FRESH_MS;
+  const freshCode = x => x.code && isRecent(x.e);
   const presence = await chrome.idle.queryState(AWAY_SECONDS);
   if (presence === "locked" || (presence === "idle" && !pending.some(freshCode))) return; // a code you're waiting for still shows
   await session.set({ pending: [] });
@@ -254,6 +273,7 @@ async function run(force) {
   const flagged = (await get("needDetect")) && stale > MIN_REDETECT_MS; // rate-limited so signed-out accounts can't cause a probe storm
   const seen = (await get("seen2")) || {}; // "seen2": new key so the Primary-label change seeds silently instead of notifying for old mail
   const floor = (await get("floor")) || {}; // per account: mail at or below this time is old, even if it was never listed before
+  const codeSeen = (await get("codeSeen")) || {}; // per account: mail outside Primary already checked for a code
   const prefetched = {};
   if (force || flagged || accounts.some(a => a.cats === undefined) || // older saved accounts: re-detect once to learn tab usage
       stale > (accounts.length ? REDETECT_MS : MIN_REDETECT_MS)) {
@@ -263,7 +283,7 @@ async function run(force) {
         if (a.feed) prefetched[a.id] = a.feed; // reuse the probe's feed, no second fetch
         // This slot now holds another account, or follows another feed: start over silently instead of announcing its whole inbox.
         const old = accounts.find(x => x.id === a.id);
-        if (old && (old.email !== a.email || (old.cats !== undefined && old.cats !== a.cats))) { delete seen[a.id]; delete floor[a.id]; }
+        if (old && (old.email !== a.email || (old.cats !== undefined && old.cats !== a.cats))) { delete seen[a.id]; delete floor[a.id]; delete codeSeen[a.id]; }
       }
       accounts = (await get("accounts")) || [];
       await set("needDetect", false);
@@ -287,6 +307,16 @@ async function run(force) {
       if (seen[acct.id] && fresh.length) batch.push({ acct, entries: fresh }); // first run only seeds, no notification flood
       floor[acct.id] = Math.max(from, oldest);
       seen[acct.id] = [...new Set([...f.entries.map(e => e.id), ...known])].slice(0, 300);
+      if (acct.cats) { // codes often land in Updates or Promotions, which Primary doesn't list
+        const all = prefetched[acct.id] || (await fetchFeed(acct.id).catch(() => null));
+        if (all) {
+          inbox[acct.id] = new Set(all.entries.map(e => e.id));
+          const checked = codeSeen[acct.id] || [];
+          const other = all.entries.filter(e => isRecent(e) && !known.has(e.id) && !f.entries.some(x => x.id === e.id) && !checked.includes(e.id));
+          if (known.size && other.length) batch.push({ acct, entries: other, listed: true });
+          codeSeen[acct.id] = [...other.map(e => e.id), ...checked].slice(0, 100);
+        } else delete inbox[acct.id];
+      }
     } catch (e) {
       const error = String(e.message || e);
       const old = last[acct.id];
@@ -303,9 +333,13 @@ async function run(force) {
     await set("state", state);
     await updateBadge(state);
   });
-  if (batch.length) await queueMail(batch);
+  if (batch.length) {
+    // A code found outside Primary counts as announced, in case Gmail moves that mail to Primary later.
+    for (const x of await queueMail(batch)) if (x.listed) seen[x.acct.id].unshift(x.e.id);
+  }
   await set("seen2", seen); // after queueing, so mail isn't marked as announced if the worker dies in between
   await set("floor", floor);
+  await set("codeSeen", codeSeen);
   if (reached) await flushMail(state);
 }
 
