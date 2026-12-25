@@ -9,7 +9,7 @@ Read, archive and delete mail, and copy login codes, without opening a Gmail tab
 
 <a href="https://github.com/naiythen/gmail-checker-lite/releases/latest"><img src="docs/download.svg" alt="Download for Chrome"></a>
 
-[Install in 4 steps](#install) · [Compared with Checker Plus](#side-by-side) · [Speed](#speed) · [Privacy](#privacy)
+[Install in 4 steps](#install) · [Compared with Checker Plus](#compared-with-checker-plus) · [Speed](#speed) · [Privacy](#privacy)
 
 <img src="docs/demo.gif" width="800" alt="Lite in use: an email opens straight away, then the list switches from one account to the next">
 
