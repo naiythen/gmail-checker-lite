@@ -1,25 +1,50 @@
 <div align="center">
 
-<img src="checker-lite/icons/icon_128.png" width="72" alt="">
+<img src="docs/icon.svg" width="88" alt="">
 
 # Gmail Checker Lite
 
-Every Gmail account you're signed in to, in one small Chrome popup.<br>
-Read, archive and delete mail, and copy login codes straight from the notification.
+**Every Gmail account in one fast Chrome popup.**<br>
+Read, archive and delete mail, and copy login codes, without opening a Gmail tab.
+
+<a href="https://github.com/naiythen/gmail-checker-lite/releases/latest"><img src="docs/download.svg" alt="Download for Chrome"></a>
+
+[Install in 4 steps](#install) · [Compared with Checker Plus](#side-by-side) · [Speed](#speed) · [Privacy](#privacy)
+
+<img src="docs/demo.gif" width="800" alt="Lite in use: an email opens straight away, then the list switches from one account to the next">
 
 </div>
 
-It started as a stripped-down take on [Checker Plus for Gmail](https://jasonsavard.com/), a much bigger extension that does far more. Lite keeps the everyday part: see what's new, deal with it, close the popup.
+## Why Lite
 
-| | Gmail Checker Lite 1.8.0 | Checker Plus for Gmail 36.6 |
+- **All your accounts together.** Every unread email in one list, newest first, or one account at a time.
+- **Fast.** The popup opens in about 46 ms, and the newest emails in about 26 ms. [See how that was measured.](#how-this-was-measured)
+- **Login codes, ready to copy.** The notification has a **Copy** button, even when Gmail files the email under Updates or Promotions.
+- **No pile of pop-ups.** Mail that arrives while you're away comes as one notification when you're back.
+- **Small.** 95 KB in all, with no frameworks.
+
+## Install
+
+1. Download the zip from the [latest release](https://github.com/naiythen/gmail-checker-lite/releases/latest) and unzip it.
+2. Open `chrome://extensions` and turn on **Developer mode**, top right.
+3. Click **Load unpacked** and choose the `checker-lite` folder.
+4. Pin the envelope icon to your toolbar.
+
+There's nothing to sign in to. It finds the Gmail accounts you already use in Chrome.
+
+## Compared with Checker Plus
+
+Lite started as a stripped-down take on [Checker Plus for Gmail](https://jasonsavard.com/), a much bigger extension that does far more.
+
+| | Gmail Checker Lite 1.8.1 | Checker Plus for Gmail 36.6 |
 |---|:---:|:---:|
-| **Size on disk** | **100 KB** | 4.8 MB |
+| **Size on disk** | **95 KB** | 4.8 MB |
 | **Popup opens in** | **46 ms** | 177 ms |
 | **Switching accounts takes** | **8 ms** | 65 ms |
 | **One of the newest 10 emails opens in** | **26 ms** | 237 ms |
 | **Features** | The basics | **Far more** |
 
-## Side by side
+### Side by side
 
 The same made-up inbox in both, with both popups set to 800 × 580.
 
@@ -30,7 +55,7 @@ The same made-up inbox in both, with both popups set to 800 × 580.
 | <img src="docs/lite-mail.png" alt="An email open in Lite, with Back, Open in Gmail, Mark as read, Archive and Delete"> | <img src="docs/plus-mail.png" alt="The same email open in Checker Plus, with a full toolbar and Reply and Forward buttons"> |
 | Open in Gmail, mark as read, archive, delete | Also reply, forward, labels, star, tasks, calendar and listen |
 
-### Switching accounts
+#### Switching accounts
 
 What you see after clicking the second account, `alex@riverbend-studio.com`:
 
@@ -47,7 +72,7 @@ Lite follows your system's light or dark setting, or you can pick one:
 
 <p align="center"><img src="docs/lite-dark.png" width="560" alt="Lite's popup in the dark theme"></p>
 
-## Speed
+### Speed
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/speed-dark.svg">
@@ -66,12 +91,12 @@ Lite follows your system's light or dark setting, or you can pick one:
 
 **"First time in a while"** means Chrome has put the extension to sleep to save memory, which it does after about 30 seconds of quiet.
 
-## What it uses
+### What it uses
 
 | | Lite | Checker Plus |
 |---|---:|---:|
 | Files | **20** | 200 |
-| Download size, zipped | **47 KB** | 1.6 MB |
+| Download size, zipped | **42 KB** | 1.6 MB |
 | Code loaded each time the popup opens | **40 KB** | 1.9 MB |
 | Popup memory (JavaScript) | **2.0 MB** | 3.8 MB |
 | Permissions asked for at install, besides Gmail access | **7** | 15 |
@@ -80,7 +105,7 @@ Lite follows your system's light or dark setting, or you can pick one:
 
 **About the last row:** if your accounts use Gmail's category tabs, Lite makes a second request per account so it can catch login codes filed under Updates or Promotions. That brings it level with Checker Plus. Lite also looks for new accounts every half hour, which adds about 50 small requests an hour.
 
-## Which one should you use?
+### Which one should you use?
 
 | | Lite | Checker Plus |
 |---|:---:|:---:|
@@ -99,15 +124,6 @@ Lite follows your system's light or dark setting, or you can pick one:
 
 **Choose Lite** if you mostly glance, delete and move on.
 **Choose Checker Plus** if you want to answer mail without opening Gmail, or want alerts the moment something arrives. Some of its extras ask for a contribution to its developer.
-
-## Install
-
-1. Download the zip from the [latest release](https://github.com/naiythen/gmail-checker-lite/releases/latest) and unzip it.
-2. Open `chrome://extensions` and turn on **Developer mode**, top right.
-3. Click **Load unpacked** and choose the `checker-lite` folder.
-4. Pin the envelope icon to your toolbar.
-
-There's nothing to sign in to. It finds the Gmail accounts you already use in Chrome.
 
 ## Updates
 
@@ -136,7 +152,7 @@ The update check asks GitHub for one small public file, and sends nothing about 
 
 ## How this was measured
 
-Both extensions ran in Chromium 148 on the same Windows 11 PC on December 25, 2026, with their default settings and made-up mail in three accounts. A [stand-in for Gmail](bench/fake-gmail.js) answered every request after 200 ms, about what the real one took in a quick check.
+The timings are from version 1.8.0; 1.8.1 only changed the icon. Both extensions ran in Chromium 148 on the same Windows 11 PC on December 25, 2026, with their default settings and made-up mail in three accounts. A [stand-in for Gmail](bench/fake-gmail.js) answered every request after 200 ms, about what the real one took in a quick check.
 
 - Popup times come from 16 openings of each kind per extension, and email times from 6 (newest 10) and 10 (further down). They're split over two fresh sessions, and the middle result is shown.
 - Account switching comes from 16 switches per extension, back and forth between two accounts. The time ends when the chosen account's newest email is in view and has stopped moving.
@@ -168,4 +184,4 @@ node test/background.test.js    # notifications, deleting, settings, analytics, 
 
 ## Credits
 
-Checker Plus for Gmail is made by [Jason Savard](https://jasonsavard.com/). Lite's envelope icon comes from it, and some of Lite's code for talking to Gmail is adapted from it. The original extension itself isn't in this repository, and its screenshots appear only for comparison. Lite is a personal project, not connected to or endorsed by Jason Savard or Google. Gmail is a trademark of Google LLC.
+Checker Plus for Gmail is made by [Jason Savard](https://jasonsavard.com/). Some of Lite's code for talking to Gmail is adapted from it. The original extension itself isn't in this repository, and its screenshots appear only for comparison. Lite is a personal project, not connected to or endorsed by Jason Savard or Google. Gmail is a trademark of Google LLC.

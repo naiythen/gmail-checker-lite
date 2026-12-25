@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Gmail Checker Lite",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Fast unread count, popup and notifications for many Google accounts.",
   "background": {
     "service_worker": "background.js"

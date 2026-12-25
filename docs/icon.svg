@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- An envelope whose flap is a check mark. Drawn for Gmail Checker Lite. -->
+  <clipPath id="e"><rect x="4" y="18" width="120" height="92" rx="13"/></clipPath>
+  <g clip-path="url(#e)">
+    <rect x="4" y="18" width="120" height="92" fill="#c5281c"/>
+    <path d="M-6 34 L50 78 L134 12" fill="none" stroke="#fff" stroke-width="11" stroke-linejoin="round"/>
+  </g>
+</svg>
