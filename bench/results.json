@@ -1,0 +1,66 @@
+{
+ "lite": {
+  "openAwakeMs": {
+   "median": 49,
+   "min": 40,
+   "max": 149,
+   "runs": 16
+  },
+  "openAsleepMs": {
+   "median": 176,
+   "min": 161,
+   "max": 221,
+   "runs": 16
+  },
+  "openTopMailMs": {
+   "median": 25,
+   "min": 21,
+   "max": 34,
+   "runs": 6
+  },
+  "openLowerMailMs": {
+   "median": 230,
+   "min": 225,
+   "max": 235,
+   "runs": 10
+  },
+  "popupHeapKB": {
+   "median": 2036,
+   "min": 2030,
+   "max": 2056,
+   "runs": 16
+  }
+ },
+ "plus": {
+  "openAwakeMs": {
+   "median": 177,
+   "min": 162,
+   "max": 370,
+   "runs": 16
+  },
+  "openAsleepMs": {
+   "median": 182,
+   "min": 173,
+   "max": 294,
+   "runs": 16
+  },
+  "openTopMailMs": {
+   "median": 237,
+   "min": 223,
+   "max": 246,
+   "runs": 6
+  },
+  "openLowerMailMs": {
+   "median": 230,
+   "min": 226,
+   "max": 257,
+   "runs": 10
+  },
+  "popupHeapKB": {
+   "median": 3819,
+   "min": 3787,
+   "max": 3859,
+   "runs": 16
+  }
+ }
+}
