@@ -7,14 +7,15 @@ let accounts = [];
 let selected = "all"; // "all" or an account id
 let inSettings = false; // the settings page is open in the right pane
 let settings = { notify: "all", readOnOpen: false }; // theme is kept by theme.js
+let newVersion = ""; // a newer version on GitHub, if the background check found one
 let ready = false;    // true once Gmail has been asked: until then an empty account list means "still looking"
 const CAT_DEFS = [["personal", "Primary"], ["promo", "Promotions"], ["social", "Social"], ["updates", "Updates"], ["forums", "Forums"]];
 let catData = {};     // account id -> {personal, promo, ...} (undefined = not loaded, null = failed)
 const cat = {};       // account id -> selected category key
 const curCat = () => cat[selected] || "personal";
-// Accounts with Gmail's category tabs turned off get empty category feeds, so they fall back to the plain inbox list.
-// Until the feeds are in, go by what the background check found last time, so the tabs don't pop in late.
-const hasCats = id => catData[id] ? Object.values(catData[id]).some(x => x && (x.unread || x.mails.length)) : catData[id] === undefined && !!accounts.find(a => a.id === id)?.cats;
+// Show the tabs if the background check found mail outside Primary, or it has arrived since. Primary alone doesn't count:
+// the plain list already shows that mail, and tabs appearing late would push it down.
+const hasCats = id => !!accounts.find(a => a.id === id)?.cats || Object.entries(catData[id] || {}).some(([k, x]) => k !== "personal" && x && (x.unread || x.mails.length));
 const open = url => { chrome.tabs.create({ url }); window.close(); };
 const inboxUrl = (a, m) => `${BASE}/u/${a.id}/#inbox${m ? "/" + m.id : ""}`;
 
@@ -187,7 +188,40 @@ function renderSettings(box) {
   box.append(
     row("Theme", "Colors of this window.", pick(getTheme(), [["system", "Same as system"], ["light", "Light"], ["dark", "Dark"]], setTheme)),
     row("Notifications", "Which new mail shows a notification. The unread count on the icon always updates.", pick(settings.notify, [["all", "All new mail"], ["codes", "Verification codes only"], ["off", "Off"]], v => saveSetting("notify", v))),
-    row("Mark as read when opened", "Opening an email here also marks it as read in Gmail and takes it off the list.", read));
+    row("Mark as read when opened", "Opening an email here also marks it as read in Gmail and takes it off the list.", read),
+    updateRow());
+}
+
+// Your version, and how to get the next one. Replaces itself after a check.
+const DOWNLOAD_URL = "https://github.com/naiythen/gmail-checker-lite/archive/refs/heads/main.zip";
+function updateRow(note) {
+  const btn = (label, onclick) => h("button", { className: "btn", type: "button", onclick }, label);
+  const version = chrome.runtime.getManifest().version;
+  const check = btn("Check now", async () => {
+    check.disabled = true;
+    check.textContent = "Checking…";
+    const r = await chrome.runtime.sendMessage({ type: "update" }).catch(() => null);
+    if (r && r.ok) setNewVersion(r.version);
+    row.replaceWith(updateRow(!r || !r.ok ? (r && r.error) || "The check didn't finish. Try again." : "You have the latest version."));
+  });
+  const row = h("div", { className: "setting", id: "updates" },
+    h("span", {}, h("b", { textContent: newVersion ? `Version ${newVersion} is available` : `Version ${version}` }),
+      h("small", { textContent: newVersion ? `You have ${version}. Download and unzip it, copy the files in its checker-lite folder over the ones in yours, then reload.` : note || "Checks GitHub for a newer version every 6 hours." })),
+    h("div", { className: "btns" }, ...(newVersion ? [btn("Download", () => chrome.tabs.create({ url: DOWNLOAD_URL, active: false })), btn("Reload", () => chrome.runtime.reload())] : [check])));
+  return row;
+}
+
+function setNewVersion(v) {
+  newVersion = v || "";
+  $("update").hidden = !newVersion;
+  $("update").textContent = `Update to ${newVersion}`;
+}
+
+function openSettings() {
+  viewing = null;
+  inSettings = true;
+  $("msg").textContent = "";
+  render(accounts);
 }
 
 function renderHeader(acct) {
@@ -270,12 +304,13 @@ async function refresh(redetect, keepMsg) {
 // static chrome
 $("refresh").append(icon("refresh", 17));
 $("refresh").onclick = () => refresh(true);
-$("settings").onclick = () => { viewing = null; inSettings = true; $("msg").textContent = ""; render(accounts); };
+$("settings").onclick = $("update").onclick = openSettings;
 
 (async () => {
   ensureFreshBackend(); // after an update, this reloads the extension
   // show cached state instantly, then refresh in the background if it's stale
-  const s = await chrome.storage.local.get(["accounts", "state", "selectedAccount", "settings"]);
+  const s = await chrome.storage.local.get(["accounts", "state", "selectedAccount", "settings", "latestVersion"]);
+  if (s.latestVersion && isNewer(s.latestVersion, chrome.runtime.getManifest().version)) setNewVersion(s.latestVersion);
   const state = s.state || {};
   settings = { ...settings, ...s.settings };
   track("popup_open");

@@ -1,7 +1,7 @@
 // Files updated on disk while Chrome still runs the old manifest: the "idle" permission is missing until the extension reloads.
 if (!chrome.idle) chrome.runtime.reload();
 
-importScripts("parse.js", "build.js", "codes.js", "analytics.js");
+importScripts("parse.js", "build.js", "codes.js", "analytics.js", "update.js");
 try { importScripts("ga-key.js"); } catch { /* a copy without the key simply sends nothing */ }
 
 const BASE = "https://mail.google.com/mail";
@@ -534,12 +534,13 @@ chrome.alarms.get("poll").then(a => { if (!a) chrome.alarms.create("poll", { per
 chrome.runtime.onInstalled.addListener(() => poll(true));
 chrome.runtime.onStartup.addListener(() => poll(true));
 chrome.idle.onStateChanged.addListener(s => { if (s === "active") poll(); }); // back at the computer: check now, then show what was held
-chrome.alarms.onAlarm.addListener(a => { if (a.name === "poll") poll(); });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === "poll") { poll(); checkUpdate(); } });
 
 chrome.runtime.onMessage.addListener((msg, _s, send) => {
   (async () => {
     if (msg.type === "hello") return send({ ok: true, build: BUILD });
     if (msg.type === "track") { track(msg.name); return send({ ok: true }); }
+    if (msg.type === "update") return send({ ok: true, version: await checkUpdate(true) });
     if (msg.type === "thread") return send({ ok: true, html: await cachedThread(msg.id, msg.mailId, msg.issued) });
     if (msg.type === "categories") return send({ ok: true, cats: await fetchCategories(msg.id) });
     if (msg.type === "refresh") { catCache.clear(); await poll(!!msg.redetect); }

@@ -1,5 +1,5 @@
 // Runs one extension against the fake Gmail and prints measurements as JSON.
-//   PW=<path to the playwright package> CHROME=<path to a Chromium that allows --load-extension> node bench/run.js <time|idle|shot> <extension folder> [runs, up to 8 | minutes | output folder]
+//   PW=<path to the playwright package> CHROME=<path to a Chromium that allows --load-extension> node bench/run.js <time|switch|idle|shot> <extension folder> [runs, up to 8 | minutes | output folder]
 const path = require("path"), fs = require("fs"), os = require("os");
 const { chromium } = require(process.env.PW || "playwright"), serve = require("./fake-gmail.js");
 const [mode, folder, arg] = process.argv.slice(2), source = path.resolve(folder);
@@ -24,6 +24,33 @@ const seen = text => new Promise((ok, no) => {
 async function clickMail(page, subject) {
   await page.evaluate(() => addEventListener("click", () => (window.clickedAt ??= performance.now()), true));
   await page.getByText(subject).filter({ visible: true }).first().click();
+}
+
+// In the page: resolves with the time when this text is wholly inside the window and has stopped moving.
+const settled = text => new Promise((ok, no) => {
+  let last = null, since = 0;
+  const top = () => {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) if (n.data.includes(text)) {
+      const b = n.parentElement.getBoundingClientRect();
+      if (b.height && b.top >= 0 && b.bottom <= innerHeight && n.parentElement.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return b.top;
+    }
+    return null;
+  };
+  const tick = () => {
+    const now = performance.now(), y = top();
+    if (y === null || y !== last) { last = y; since = now; }
+    else if (now - since > 400) return ok(since); // still for 400 ms: it arrived at "since"
+    now > 30000 ? no(new Error("never settled: " + text)) : requestAnimationFrame(tick);
+  };
+  tick();
+});
+
+// Clicks an account in the left-hand column of either extension.
+async function clickAccount(page, i) {
+  await page.evaluate(() => { window.clickedAt = undefined; addEventListener("click", () => (window.clickedAt ??= performance.now()), true); });
+  const lite = page.locator("#accts .acct:not(.all)");
+  await (await lite.count() ? lite : page.locator(".accountAvatar")).nth(i).click();
 }
 
 (async () => {
@@ -55,6 +82,17 @@ async function clickMail(page, subject) {
       await page.close(); await sleep(200);
     }
     Object.assign(out, { openAwakeMs: open.awake, openAsleepMs: open.asleep, openTopMailMs: mail.top, openLowerMailMs: mail.lower, popupHeapKB: heap });
+  } else if (mode === "switch") {
+    const times = [], page = await ctx.newPage();
+    await page.goto(url); await page.evaluate(seen, first[1]); await sleep(3000);
+    await clickAccount(page, 0); await sleep(1000);
+    for (let i = 0; i < 2 * (+arg || 8); i++) { // back and forth between the first two accounts
+      const to = i % 2 ? 0 : 1;
+      await clickAccount(page, to);
+      times.push(await page.evaluate(settled, serve.MAIL[to][0][1]) - await page.evaluate(() => window.clickedAt));
+      await sleep(600);
+    }
+    out.switchMs = times;
   } else if (mode === "idle") {
     const minutes = +arg || 5;
     await sleep(50000); // let first-run work finish
@@ -67,6 +105,7 @@ async function clickMail(page, subject) {
     await page.goto(url); await sleep(4000); await page.screenshot({ path: path.join(arg, "list.png") });
     await clickMail(page, third[1]);
     await sleep(/Plus/.test(out.extension) ? 24000 : 1500); /* its one-time tips fade out */ await page.screenshot({ path: path.join(arg, "mail.png") });
+    await page.goto(url); await sleep(4000); await clickAccount(page, 1); await sleep(2500); await page.mouse.move(790, 570); await sleep(500); await page.screenshot({ path: path.join(arg, "switch.png") });
   }
   console.log(JSON.stringify(out, null, 1));
   await ctx.close(); gmail.close(); for (const d of [profile, ext]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

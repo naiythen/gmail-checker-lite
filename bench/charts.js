@@ -1,7 +1,7 @@
 // node bench/charts.js   Draws docs/speed-light.svg and docs/speed-dark.svg from bench/results.json.
 const fs = require("fs"), path = require("path"), at = f => path.join(__dirname, f);
 const { lite, plus } = JSON.parse(fs.readFileSync(at("results.json"), "utf8"));
-const ROWS = [["Open the popup", "openAwakeMs"], ["Open the popup, first time", "openAsleepMs", "in a while"], ["Open one of the newest 10 emails", "openTopMailMs"], ["Open an email further down", "openLowerMailMs"]];
+const ROWS = [["Switch accounts", "switchMs"], ["Open the popup", "openAwakeMs"], ["Open the popup, first time", "openAsleepMs", "in a while"], ["Open one of the newest 10 emails", "openTopMailMs"], ["Open an email further down", "openLowerMailMs"]];
 const THEMES = { light: { fg: "#1f2328", muted: "#59636e", line: "#d1d9e0", lite: "#257de0", plus: "#8c959f" }, dark: { fg: "#f0f6fc", muted: "#9198a1", line: "#3d444d", lite: "#338ced", plus: "#7d8590" } };
 const W = 760, X = 250, MAXW = 420, BAR = 18, GAP = 2, BAND = 66, TOP = 46;
 const max = Math.max(...ROWS.flatMap(([, k]) => [lite[k].median, plus[k].median]));

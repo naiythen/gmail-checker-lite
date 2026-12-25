@@ -1,33 +1,39 @@
 {
  "lite": {
   "openAwakeMs": {
-   "median": 49,
+   "median": 46,
    "min": 40,
-   "max": 149,
+   "max": 146,
    "runs": 16
   },
   "openAsleepMs": {
-   "median": 176,
-   "min": 161,
-   "max": 221,
+   "median": 171,
+   "min": 162,
+   "max": 210,
    "runs": 16
   },
   "openTopMailMs": {
-   "median": 25,
-   "min": 21,
-   "max": 34,
+   "median": 26,
+   "min": 24,
+   "max": 32,
    "runs": 6
   },
   "openLowerMailMs": {
-   "median": 230,
-   "min": 225,
-   "max": 235,
+   "median": 228,
+   "min": 222,
+   "max": 236,
    "runs": 10
   },
   "popupHeapKB": {
-   "median": 2036,
-   "min": 2030,
-   "max": 2056,
+   "median": 2038,
+   "min": 2032,
+   "max": 2055,
+   "runs": 16
+  },
+  "switchMs": {
+   "median": 8,
+   "min": 5,
+   "max": 12,
    "runs": 16
   }
  },
@@ -60,6 +66,12 @@
    "median": 3819,
    "min": 3787,
    "max": 3859,
+   "runs": 16
+  },
+  "switchMs": {
+   "median": 65,
+   "min": 61,
+   "max": 81,
    "runs": 16
   }
  }

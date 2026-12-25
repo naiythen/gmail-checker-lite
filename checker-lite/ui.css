@@ -38,7 +38,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 body.popup { display: flex; width: 800px; height: 580px; overflow: hidden; }
 .rail { flex: none; display: flex; flex-direction: column; width: 208px; background: var(--side); border-right: 1px solid var(--line); }
 #accts { flex: 1; min-height: 0; padding: 8px 0; overflow-y: auto; }
-#settings { flex: none; height: 40px; border-top: 1px solid var(--line); }
+#settings, #update { flex: none; height: 40px; border-top: 1px solid var(--line); }
+#update { color: var(--red); font-weight: 600; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 /* accounts */
@@ -95,6 +96,10 @@ body.popup { display: flex; width: 800px; height: 580px; overflow: hidden; }
 .setting small { font-size: 12px; color: var(--muted); }
 .setting select { flex: none; width: 190px; height: 30px; padding: 0 6px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 3px; }
 .setting input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--red); }
+
+.setting .btns { flex: none; display: flex; gap: 6px; }
+.setting .btn { border: 1px solid var(--muted); }
+.setting .btn:disabled { opacity: .6; cursor: default; }
 
 /* reader */
 .reader-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 10px 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }

@@ -1,5 +1,5 @@
 // Anonymous usage counts for Google Analytics, always on. Extensions can't load Google's
-// tag script, so events go straight to its Measurement Protocol. The ID and secret are in ga-key.js, which is not in git.
+// tag script, so events go straight to its Measurement Protocol. The ID and secret are in ga-key.js. They're public, and can only be used to add events.
 // Only the events and values listed here can ever be sent: nothing from an email, an address or an account.
 const GA_EVENTS = {
   popup_open: {},
