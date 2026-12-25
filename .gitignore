@@ -2,3 +2,5 @@
 /original/
 /checker-lite.zip
 /checker-lite_*/
+# Google Analytics ID and secret
+/checker-lite/ga-key.js

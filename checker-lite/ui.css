@@ -3,27 +3,17 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #fff;
-  --side: #f3f3f3;
-  --hover: #f0f0f0;
-  --select: #dedede;
-  --line: #dcdcdc;
-  --fg: #1b1b1b;
-  --muted: #616161;
-  --red: #c5281c;
+  --bg: light-dark(#fff, #1f1f1f);
+  --side: light-dark(#f3f3f3, #181818);
+  --hover: light-dark(#f0f0f0, #2a2a2a);
+  --select: light-dark(#dedede, #383838);
+  --line: light-dark(#dcdcdc, #353535);
+  --fg: light-dark(#1b1b1b, #ececec);
+  --muted: light-dark(#616161, #a6a6a6);
+  --red: light-dark(#c5281c, #ff7b6e);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1f1f1f;
-    --side: #181818;
-    --hover: #2a2a2a;
-    --select: #383838;
-    --line: #353535;
-    --fg: #ececec;
-    --muted: #a6a6a6;
-    --red: #ff7b6e;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--select) transparent; }
 ::selection { background: var(--red); color: var(--bg); }
@@ -46,7 +36,9 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* layout */
 body.popup { display: flex; width: 800px; height: 580px; overflow: hidden; }
-.rail { flex: none; width: 208px; padding: 8px 0; overflow-y: auto; background: var(--side); border-right: 1px solid var(--line); }
+.rail { flex: none; display: flex; flex-direction: column; width: 208px; background: var(--side); border-right: 1px solid var(--line); }
+#accts { flex: 1; min-height: 0; padding: 8px 0; overflow-y: auto; }
+#settings { flex: none; height: 40px; border-top: 1px solid var(--line); }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
 /* accounts */
@@ -95,6 +87,14 @@ body.popup { display: flex; width: 800px; height: 580px; overflow: hidden; }
 .empty { max-width: 380px; padding: 24px 16px; color: var(--muted); }
 .empty b { display: block; margin-bottom: 2px; font-weight: 600; color: var(--fg); }
 .loading { padding: 16px; color: var(--muted); }
+
+/* settings */
+.setting { display: flex; align-items: center; gap: 24px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.setting > span { flex: 1; min-width: 0; }
+.setting b { display: block; font-weight: 600; }
+.setting small { font-size: 12px; color: var(--muted); }
+.setting select { flex: none; width: 190px; height: 30px; padding: 0 6px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--muted); border-radius: 3px; }
+.setting input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--red); }
 
 /* reader */
 .reader-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 2px; height: 40px; padding: 0 10px 0 8px; background: var(--bg); border-bottom: 1px solid var(--line); }

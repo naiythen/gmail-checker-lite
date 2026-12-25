@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <title>Gmail Checker Lite</title>
 <link rel="stylesheet" href="ui.css">
+<script src="theme.js"></script>
 </head>
 <body class="popup">
-<nav class="rail" id="accts" aria-label="Accounts"></nav>
+<nav class="rail" aria-label="Accounts">
+  <div id="accts"></div>
+  <button class="acct" id="settings" type="button"><span class="name">Settings</span></button>
+</nav>
 <section class="main">
   <header class="bar">
     <h1 class="title cut" id="title"></h1>

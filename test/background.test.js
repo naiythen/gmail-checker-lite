@@ -6,23 +6,23 @@ function world(){
   const ev=n=>({addListener:f=>w.L[n]=f}); w.local=area(); w.session=area();
   const chrome={storage:{local:w.local,session:w.session},idle:{setDetectionInterval(){},queryState:async()=>w.idle,onStateChanged:ev('idle')},
    notifications:{create:async(id,o)=>{ if(w.open)await w.L.closed?.(id,false); w.open=true; w.notes.push(clone(o)); return id;},update(){},clear(){w.open=false;},onButtonClicked:ev('btn'),onClicked:ev('click'),onClosed:ev('closed')},
-   alarms:{get:async()=>({}),create(){},onAlarm:ev('alarm')},runtime:{onInstalled:ev('inst'),onStartup:ev('start'),onMessage:ev('msg'),reload(){}},
+   alarms:{get:async()=>({}),create(){},onAlarm:ev('alarm')},runtime:{onInstalled:ev('inst'),onStartup:ev('start'),onMessage:ev('msg'),reload(){},getManifest:()=>({version:'9.9'})},
    action:{setBadgeBackgroundColor:async()=>{},setBadgeText:async o=>w.badge=o.text},offscreen:{},
    cookies:{get:async({url})=>{const i=url.match(/u\/(\d+)\//)[1];return w.cookie.has(i)?{value:'tok'}:null;}},
    tabs:{create:async({url})=>{w.tabs++;w.cookie.add(url.match(/u\/(\d+)\//)[1]);return{id:1};},remove:async()=>{}}};
   const res=(url,t,status=200)=>({ok:status<400,status,url,text:async()=>t});
-  const fetch=async(url,o={})=>{ await 0; if(w.offline)throw new TypeError('Failed to fetch');
+  const fetch=async(url,o={})=>{ await 0; if(url.startsWith('https://www.google-analytics.com/')){(w.ga??=[]).push({url,...JSON.parse(o.body)});return res(url,'');} if(w.offline)throw new TypeError('Failed to fetch');
     let i=+url.match(/\/u\/(\d+)\//)[1]; 
     if(url.includes('/feed/atom')){ if(w.feedDown)throw new TypeError('down'); if(!(i in w.boxes)){url=url.replace('/u/'+i,'/u/0');i=0;}
       const lab=decodeURIComponent(url.split('/feed/atom')[1].replace('/','')); const m=w.boxes[i].filter(x=>!lab||(w.tabbed&&x.cat&&lab.includes(x.cat))||(w.tabbed&&!x.cat&&lab.includes('personal'))).sort((a,b)=>b.t-a.t);
       return res(url,`<feed><title>Gmail - Inbox for ${w.emails[i]}</title><fullcount>${m.length}</fullcount>${m.slice(0,20).map(x=>`<entry><title>${x.title||x.id+' it&#8217;s'}</title><summary>${x.sum||'s'}</summary><link href="x?message_id=${x.id}&amp;v"/><issued>${new Date(x.t).toISOString()}</issued><author><name>N</name></author></entry>`).join('')}</feed>`);}
     if(url.includes('view=pt')){w.pt=(w.pt||0)+1;if(w.ptFail>0){w.ptFail--;throw new TypeError('down');}return res(url,'<div class="maincontent">'+(w.body||'x')+'</div>');}
-    if(o.method==='POST'){w.sent++; const b=[...o.body.values()].join(); if(!w.ignore){w.boxes[i]=w.boxes[i].filter(x=>!b.includes('"'+x.id+'"'));} if(w.failAfterSend)w.feedDown=true; return res(url,'ok');}
+    if(o.method==='POST'){w.sent++;const way=url.includes('/s/')?'s':'ui2';(w.ways??=[]).push(way);if(w.ignoreS&&way==='s')return res(url,'ok'); const b=[...o.body.values()].join(); if(!w.ignore){w.boxes[i]=w.boxes[i].filter(x=>b!==x.id&&!b.includes('"'+x.id+'"'));} if(w.failAfterSend)w.feedDown=true; return res(url,'ok');}
     return res(url,"GM_ID_KEY='ik'"); };
-  const ctx=vm.createContext({chrome,fetch,console:{warn(){},log(){}},setTimeout:(f,ms)=>setTimeout(f,Math.min(ms,5)),clearTimeout,AbortController,FormData,URL});
-  ctx.importScripts=(...f)=>f.forEach(x=>vm.runInContext(fs.readFileSync(path.join(dir,x),'utf8'),ctx));
+  const ctx=vm.createContext({chrome,fetch,console:{warn(){},log(){}},setTimeout:(f,ms)=>setTimeout(f,Math.min(ms,5)),clearTimeout,AbortController,FormData,URL,crypto});
+  ctx.importScripts=(...f)=>f.forEach(x=>x==='ga-key.js'?vm.runInContext('globalThis.GA_KEY={id:"G-TEST",secret:"s"}',ctx):vm.runInContext(fs.readFileSync(path.join(dir,x),'utf8'),ctx));
   vm.runInContext(fs.readFileSync(path.join(dir,'background.js'),'utf8'),ctx);
-  w.poll=f=>vm.runInContext(`poll(${!!f})`,ctx); w.act=(id,mailId)=>vm.runInContext(`doAction({id:${id},mailId:"${mailId}",action:"delete"})`,ctx);
+  w.poll=f=>vm.runInContext(`poll(${!!f})`,ctx); w.act=(id,mailId)=>vm.runInContext(`doAction({id:${id},mailId:"${mailId}",action:"delete"})`,ctx); w.read=(id,mailId)=>vm.runInContext(`doAction({id:${id},mailId:"${mailId}",action:"read"})`,ctx);
   return w;
 }
 const T0=Date.now()-864e5; const mail=(id,t)=>({id,t});
@@ -44,4 +44,13 @@ const T0=Date.now()-864e5; const mail=(id,t)=>({id,t});
  await t('code only in the body: newest message of the conversation, after a failed load',async()=>{const w=world();await w.poll(true);w.body=msg('111222')+msg('482913');w.ptFail=1;w.boxes[0].push({...mail('n1',Date.now()),title:'Hello from Acme',sum:'Hi Sam'});await w.poll();assert.equal(w.notes[0].buttons[0].title,'Copy 482913');});
  await t('code already read elsewhere is not announced after unlocking',async()=>{const w=await tabbed();w.idle='locked';w.boxes[0].push({...mail('u2',Date.now()),cat:'notification',title:'Your login code is 482913'});await w.poll();w.boxes[0]=w.boxes[0].filter(x=>x.id!=='u2');w.idle='active';await w.poll();assert.equal(w.notes.length,0);});
  await t('code mail later moved to Primary is not announced twice',async()=>{const w=await tabbed();const u={...mail('u2',Date.now()),cat:'notification',title:'Your login code is 482913'};w.boxes[0].push(u);await w.poll();delete u.cat;await w.poll();assert.equal(w.notes.length,1);});
+ await t('notifications off: nothing shown, nothing replayed when turned back on',async()=>{const w=world();await w.poll(true);w.local.d.settings={notify:'off'};w.boxes[0].push(mail('a',Date.now()));await w.poll();w.local.d.settings={notify:'all'};await w.poll();assert.equal(w.notes.length,0);w.boxes[0].push(mail('b',Date.now()+1));await w.poll();assert.equal(w.notes.length,1);assert.equal(w.notes[0].type,'basic');});
+ await t('codes only: plain mail stays quiet, a code shows alone',async()=>{const w=world();await w.poll(true);w.local.d.settings={notify:'codes'};w.boxes[0].push(mail('a',Date.now()));await w.poll();assert.equal(w.notes.length,0);w.boxes[0].push(mail('b',Date.now()),{...mail('c',Date.now()+1),title:'Your login code is 482913'});await w.poll();assert.equal(w.notes.length,1);assert.equal(w.notes[0].type,'basic');assert.equal(w.notes[0].buttons[0].title,'Copy 482913');});
+ await t('deleting mail that opening just marked read uses the request known to work',async()=>{const w=world();w.ignoreS=true;w.boxes[0]=[mail('m1',T0),mail('m2',T0+1)];await w.poll(true);await w.act(0,'m1');assert.equal(w.local.d.ways.delete,'ui2');w.ways=[];const r=w.read(0,'m2'),d=w.act(0,'m2');await r;const n=w.ways.length;await d;assert.deepEqual(w.ways.slice(n),['ui2']);assert.equal(w.local.d.state[0].unread,0);});
+ await t('deleting read mail with no known request sends them all',async()=>{const w=world();w.boxes[0]=[mail('m1',T0)];await w.poll(true);await w.read(0,'m1');w.ways=[];await w.act(0,'m1');assert.deepEqual(w.ways,['s','ui2']);});
+ const settle=()=>new Promise(r=>setTimeout(r,20)); const code={title:'Your login code is 482913',sum:'for secret.person@example.com'};
+ await t('analytics: right events, one id and session, no mail data',async()=>{const w=world();w.boxes[0]=[mail('m1',T0)];await w.poll(true);w.L.msg({type:'track',name:'popup_open',subject:'x'},null,()=>{});w.L.msg({type:'track',name:'made_up'},null,()=>{});w.boxes[0].push({...mail('c',Date.now()),...code});await w.poll();await w.act(0,'m1');await settle();
+  assert.deepEqual(w.ga.map(g=>g.events[0].name),['popup_open','notification_shown','mail_action']);assert.equal(new Set(w.ga.map(g=>g.client_id+g.events[0].params.session_id)).size,1);
+  const sent=JSON.stringify(w.ga.map(({url,...g})=>g));for(const bad of ['482913','gmail','example','secret','login','m1'])assert(!sent.includes(bad),bad);
+  for(const g of w.ga)for(const k of Object.keys(g.events[0].params))assert(['session_id','engagement_time_msec','app_version','action','ok','kind'].includes(k),k);w.sample=w.ga[2];});
 })();

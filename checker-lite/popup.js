@@ -5,6 +5,8 @@ let shownView = null; // key of the message currently built in the reading pane 
 let listScroll = 0;   // list scroll position, restored after reading a message
 let accounts = [];
 let selected = "all"; // "all" or an account id
+let inSettings = false; // the settings page is open in the right pane
+let settings = { notify: "all", readOnOpen: false }; // theme is kept by theme.js
 let ready = false;    // true once Gmail has been asked: until then an empty account list means "still looking"
 const CAT_DEFS = [["personal", "Primary"], ["promo", "Promotions"], ["social", "Social"], ["updates", "Updates"], ["forums", "Forums"]];
 let catData = {};     // account id -> {personal, promo, ...} (undefined = not loaded, null = failed)
@@ -52,8 +54,10 @@ const why = a => a.error === "unauthorized" ? "Signed out. Sign in to Gmail for 
 function renderRail() {
   const total = accounts.reduce((s, a) => s + (a.unread || 0), 0);
   const entry = (id, name, count, title, error) => h("button", {
-    className: "acct" + (id === "all" ? " all" : "") + (selected === id ? " sel" : ""), type: "button", title, ariaCurrent: String(selected === id), onclick: () => selectAccount(id),
+    className: "acct" + (id === "all" ? " all" : "") + (!inSettings && selected === id ? " sel" : ""), type: "button", title, ariaCurrent: String(!inSettings && selected === id), onclick: () => selectAccount(id),
   }, h("span", { className: "name cut" }, ...name), error ? h("span", { className: "err" }, icon("alert", 15)) : "", h("span", { className: "count", textContent: count ? fmtCount(count) : "" }));
+  $("settings").classList.toggle("sel", inSettings);
+  $("settings").ariaCurrent = String(inSettings);
   $("accts").replaceChildren(entry("all", ["All accounts"], total, "All accounts"),
     ...accounts.map(a => entry(a.id, nameOf(a.email), a.unread, a.error ? `${a.email}: ${why(a)}` : a.email, a.error)));
 }
@@ -62,7 +66,7 @@ function renderRail() {
 function renderCats() {
   const box = $("cats");
   box.replaceChildren();
-  if (viewing || selected === "all" || !hasCats(selected)) return;
+  if (inSettings || viewing || selected === "all" || !hasCats(selected)) return;
   const data = catData[selected];
   for (const [k, label] of CAT_DEFS) {
     const x = data && data[k];
@@ -75,6 +79,7 @@ function renderCats() {
 
 function selectAccount(id) {
   viewing = null;
+  inSettings = false;
   listScroll = 0;
   selected = id;
   chrome.storage.local.set({ selectedAccount: id });
@@ -106,13 +111,33 @@ async function doAction(a, m, action, row) {
   if (rows.length < 8 && unread > rows.length) refresh(false, true);
 }
 
+const track = name => { chrome.runtime.sendMessage({ type: "track", name }).catch(() => {}); };
+
+function openMail(a, m) {
+  track("mail_open");
+  viewing = { a, m, read: settings.readOnOpen };
+  if (viewing.read) markRead(a, m);
+  render(accounts);
+}
+
+// Opening counts as reading: off the unread list right away, while the mail itself stays on screen.
+async function markRead(a, m) {
+  optimisticRemove(a, m);
+  const r = await chrome.runtime.sendMessage({ type: "action", id: a.id, mailId: m.id, action: "read" }).catch(err => ({ ok: false, error: String(err) }));
+  if (r.ok) return;
+  removed.delete(a.id + ":" + m.id);
+  $("msg").textContent = `${r.error} This email is still unread.`;
+  if (viewing && viewing.m === m) { viewing.read = false; const b = document.querySelector(".mark-read"); if (b) b.hidden = false; }
+  refresh(false, true);
+}
+
 const ACTS = [["read", "check", "Mark as read", ""], ["archive", "archive", "Archive", ""], ["delete", "trash", "Delete", "danger"]];
 
 // ---------- rows ----------
 function mailRow(a, m, showAccount) {
   m = { ...m, from: m.from || "Unknown sender", title: m.title || "(no subject)", summary: m.summary || "" }; // never show "undefined"
   const row = h("div", { className: "mail" });
-  const body = h("button", { className: "body", type: "button", onclick: () => { viewing = { a, m }; render(accounts); } },
+  const body = h("button", { className: "body", type: "button", onclick: () => openMail(a, m) },
     h("span", { className: "from cut" }, m.from, showAccount ? h("small", { textContent: splitEmail(a.email).local }) : ""),
     h("span", { className: "time", title: fmtFull(m.issued), textContent: fmtShort(m.issued) }),
     h("span", { className: "text cut" }, h("b", { textContent: m.title }), m.summary));
@@ -131,7 +156,7 @@ function renderReader(box) {
   const { a, m } = viewing;
   const body = h("div", { className: "reader-body" });
   const act = ([action, ic, label, variant]) => action === "read"
-    ? h("button", { className: "btn", type: "button", onclick: () => doAction(a, m, action) }, "Mark as read")
+    ? h("button", { className: "btn mark-read", type: "button", hidden: !!viewing.read, onclick: () => doAction(a, m, action) }, "Mark as read")
     : iconBtn(ic, label, () => doAction(a, m, action), variant);
   box.append(
     h("div", { className: "reader-bar" },
@@ -143,6 +168,26 @@ function renderReader(box) {
     h("div", { className: "reader-meta", textContent: `To ${a.email}` }),
     body);
   showThread(body, a.id, m);
+}
+
+// ---------- settings ----------
+function saveSetting(k, v) {
+  settings[k] = v;
+  chrome.storage.local.set({ settings });
+}
+
+function renderSettings(box) {
+  const row = (title, text, control) => h("label", { className: "setting" }, h("span", {}, h("b", { textContent: title }), h("small", { textContent: text })), control);
+  const pick = (value, options, onpick) => {
+    const s = h("select", { onchange: () => onpick(s.value) }, ...options.map(([v, label]) => h("option", { value: v, textContent: label })));
+    s.value = value;
+    return s;
+  };
+  const read = h("input", { type: "checkbox", checked: settings.readOnOpen, onchange: () => saveSetting("readOnOpen", read.checked) });
+  box.append(
+    row("Theme", "Colors of this window.", pick(getTheme(), [["system", "Same as system"], ["light", "Light"], ["dark", "Dark"]], setTheme)),
+    row("Notifications", "Which new mail shows a notification. The unread count on the icon always updates.", pick(settings.notify, [["all", "All new mail"], ["codes", "Verification codes only"], ["off", "Off"]], v => saveSetting("notify", v))),
+    row("Mark as read when opened", "Opening an email here also marks it as read in Gmail and takes it off the list.", read));
 }
 
 function renderHeader(acct) {
@@ -163,7 +208,16 @@ function visible() {
 
 function renderMails() {
   const box = $("mails");
-  $("open").hidden = !!viewing; // the reader has its own "Open in Gmail"
+  $("open").hidden = !!viewing || inSettings; // the reader has its own "Open in Gmail"
+  $("refresh").hidden = inSettings;
+  if (inSettings) {
+    if (shownView === "settings") return; // a background refresh must not rebuild a control that's in use
+    if (shownView === null) listScroll = box.scrollTop;
+    shownView = "settings";
+    $("title").replaceChildren("Settings");
+    box.replaceChildren();
+    return renderSettings(box);
+  }
   const key = viewing ? viewing.a.id + ":" + viewing.m.id : null;
   if (viewing) {
     if (shownView === key && box.firstChild) return; // same message already on screen: don't rebuild (no flicker, keeps scroll)
@@ -216,12 +270,15 @@ async function refresh(redetect, keepMsg) {
 // static chrome
 $("refresh").append(icon("refresh", 17));
 $("refresh").onclick = () => refresh(true);
+$("settings").onclick = () => { viewing = null; inSettings = true; $("msg").textContent = ""; render(accounts); };
 
 (async () => {
   ensureFreshBackend(); // after an update, this reloads the extension
   // show cached state instantly, then refresh in the background if it's stale
-  const s = await chrome.storage.local.get(["accounts", "state", "selectedAccount"]);
+  const s = await chrome.storage.local.get(["accounts", "state", "selectedAccount", "settings"]);
   const state = s.state || {};
+  settings = { ...settings, ...s.settings };
+  track("popup_open");
   if (s.selectedAccount !== undefined) selected = s.selectedAccount;
   render((s.accounts || []).map(a => ({ ...state[a.id], ...a })));
   loadCats(selected);

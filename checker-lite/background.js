@@ -1,7 +1,8 @@
 // Files updated on disk while Chrome still runs the old manifest: the "idle" permission is missing until the extension reloads.
 if (!chrome.idle) chrome.runtime.reload();
 
-importScripts("parse.js", "build.js", "codes.js");
+importScripts("parse.js", "build.js", "codes.js", "analytics.js");
+try { importScripts("ga-key.js"); } catch { /* a copy without the key simply sends nothing */ }
 
 const BASE = "https://mail.google.com/mail";
 const MAX_ACCOUNTS = 20;
@@ -175,6 +176,8 @@ function stillUnread({ acct, e, listed }, state) {
 // Unread mail ids in the whole inbox as of the last check, for accounts whose notifications follow Primary only.
 const inbox = {};
 
+const notifyMode = async () => ((await get("settings")) || {}).notify || "all"; // all, codes or off
+
 async function queueMail(groups) {
   const { pending = [] } = await session.get("pending");
   let fresh = groups.flatMap(({ acct, entries, listed }) => entries.map(e => ({ acct: { id: acct.id, email: acct.email }, e, ...(listed && { listed }) }))).filter(n => !pending.some(p => sameMail(p, n)));
@@ -190,12 +193,15 @@ async function flushMail(state) {
   const { pending = [], notifMeta = {} } = await session.get(["pending", "notifMeta"]);
   if (!pending.length) return;
   const freshCode = x => x.code && isRecent(x.e);
+  const mode = await notifyMode();
+  if (mode === "off") return session.set({ pending: [] }); // dropped, so turning notifications back on doesn't replay them
+  const wanted = x => mode === "all" || freshCode(x);
   const presence = await chrome.idle.queryState(AWAY_SECONDS);
   if (presence === "locked" || (presence === "idle" && !pending.some(freshCode))) return; // a code you're waiting for still shows
   await session.set({ pending: [] });
-  const fresh = pending.filter(x => stillUnread(x, state));
+  const fresh = pending.filter(x => wanted(x) && stillUnread(x, state));
   if (!fresh.length) return;
-  const prev = ((notifMeta[NOTIF] && notifMeta[NOTIF].items) || []).filter(p => stillUnread(p, state) && !fresh.some(n => sameMail(p, n)));
+  const prev = ((notifMeta[NOTIF] && notifMeta[NOTIF].items) || []).filter(p => wanted(p) && stillUnread(p, state) && !fresh.some(n => sameMail(p, n)));
   const all = [...fresh, ...prev].sort((a, b) => b.e.issued - a.e.issued);
   const withCode = all.filter(freshCode);
   const first = all[0];
@@ -222,6 +228,7 @@ async function flushMail(state) {
   opts.buttons = actions.map(a => ({ title: a.title }));
 
   await chrome.notifications.create(NOTIF, opts);
+  track("notification_shown", { kind: withCode.length ? "code" : "mail" });
   // Saved after create(): replacing an open notification can fire onClosed for the old one, which drops the saved entry.
   await session.set({ notifMeta: { [NOTIF]: { actions, items: all, openUrl } } });
 }
@@ -248,6 +255,7 @@ async function onNotifButton(id, index) {
   }
   let ok = false;
   try { ok = await copyText(a.text); } catch (err) { console.warn("copy failed", err); }
+  if (ok) track("code_copied");
   // Confirm in place, then tidy up.
   chrome.notifications.update(id, ok
     ? { type: "basic", title: `Copied ${a.text}`, message: "Paste it where you need it.", buttons: [], requireInteraction: false }
@@ -333,7 +341,7 @@ async function run(force) {
     await set("state", state);
     await updateBadge(state);
   });
-  if (batch.length) {
+  if (batch.length && (await notifyMode()) !== "off") {
     // A code found outside Primary counts as announced, in case Gmail moves that mail to Primary later.
     for (const x of await queueMail(batch)) if (x.listed) seen[x.acct.id].unshift(x.e.id);
   }
@@ -386,12 +394,25 @@ async function getIK(id) {
   throw new Error("could not get Gmail ik");
 }
 
-async function doAction(a) {
+// Actions on the same mail run one after another. Opening a mail can mark it read just before you delete it, and the delete
+// would otherwise take the mail leaving the unread feeds as its own success.
+const mailLocks = new Map();
+function doAction(a) {
+  const key = a.id + ":" + a.mailId;
+  const p = (mailLocks.get(key) || Promise.resolve()).catch(() => {}).then(() => doActionNext(a));
+  mailLocks.set(key, p);
+  const done = () => { if (mailLocks.get(key) === p) mailLocks.delete(key); };
+  p.then(done, done);
+  return p;
+}
+
+async function doActionNext(a) {
   if (a.action === "star") return doActionNow(a);
   gone.set(a.mailId, Date.now());
-  try { await doActionNow(a); }
+  try { await doActionNow(a); track("mail_action", { action: a.action, ok: "yes" }); }
   catch (e) {
     gone.delete(a.mailId);
+    track("mail_action", { action: a.action, ok: "no" });
     const last = (await get("lastAction")) || {};
     if (last.mailId !== a.mailId || last.ok !== false) await set("lastAction", { t: Date.now(), action: a.action, mailId: a.mailId, ok: false, log: [String(e.message || e)] }); // failed before any request was sent
     throw e;
@@ -442,7 +463,12 @@ async function doActionNow({ id, mailId, action }) {
   const listed = async () => (await Promise.all(where.map(l => lists(l).catch(() => true)))).some(Boolean);
   const log = [];
   let ok = false;
-  for (const [name, send] of action === "star" ? tries.slice(0, 1) : tries) {
+  // Mail that's already read is in no unread feed, so nothing here can confirm the action. Use the endpoint that was last seen
+  // to work for this action; if none was yet, send all of them (repeating one does no harm).
+  const blind = action !== "star" && !where.length;
+  const ways = (await get("ways")) || {};
+  const known = tries.filter(t => t[0] === ways[action]);
+  for (const [name, send] of action === "star" ? tries.slice(0, 1) : blind && known.length ? known : tries) {
     try {
       const r = await send();
       const text = await r.text();
@@ -451,7 +477,8 @@ async function doActionNow({ id, mailId, action }) {
       if (!r.ok) continue;
     } catch (e) { log.push(`${name} ${e.message}`); continue; }
     if (action === "star") { ok = true; break; }
-    if (!(await listed()) || (await sleep(1200), !(await listed()))) { ok = true; log.push("verified"); break; }
+    if (blind) { ok = true; log.push("unconfirmed"); continue; }
+    if (!(await listed()) || (await sleep(1200), !(await listed()))) { ok = true; log.push("verified"); await set("ways", { ...ways, [action]: name }); break; }
     log.push("still listed");
   }
   catCache.delete(id);
@@ -512,6 +539,7 @@ chrome.alarms.onAlarm.addListener(a => { if (a.name === "poll") poll(); });
 chrome.runtime.onMessage.addListener((msg, _s, send) => {
   (async () => {
     if (msg.type === "hello") return send({ ok: true, build: BUILD });
+    if (msg.type === "track") { track(msg.name); return send({ ok: true }); }
     if (msg.type === "thread") return send({ ok: true, html: await cachedThread(msg.id, msg.mailId, msg.issued) });
     if (msg.type === "categories") return send({ ok: true, cats: await fetchCategories(msg.id) });
     if (msg.type === "refresh") { catCache.clear(); await poll(!!msg.redetect); }
